@@ -1,5 +1,7 @@
 # ── build stage ──────────────────────────────────────────────────────────
-FROM node:20-alpine AS build
+# node:22 ships npm 10.9.x — must match the npm minor that wrote
+# package-lock.json, or `npm ci` rejects the lockfile layout
+FROM node:22-alpine AS build
 WORKDIR /app
 # better-sqlite3 compiles from source when no prebuilt binary matches
 RUN apk add --no-cache python3 make g++
@@ -10,7 +12,7 @@ COPY src ./src
 RUN npm run build && npm prune --omit=dev
 
 # ── runtime stage ────────────────────────────────────────────────────────
-FROM node:20-alpine
+FROM node:22-alpine
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build /app/node_modules ./node_modules
