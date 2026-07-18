@@ -1,12 +1,13 @@
 # ── build stage ──────────────────────────────────────────────────────────
-# node:22 ships npm 10.9.x — must match the npm minor that wrote
-# package-lock.json, or `npm ci` rejects the lockfile layout
 FROM node:22-alpine AS build
 WORKDIR /app
 # better-sqlite3 compiles from source when no prebuilt binary matches
 RUN apk add --no-cache python3 make g++
 COPY package*.json ./
-RUN npm ci
+# npm install (not ci): the lockfile is written on macOS and npm's ci
+# validator rejects its picomatch 2/4 hoisting on linux; install
+# reconciles the tree while still honouring locked versions
+RUN npm install --no-audit --no-fund
 COPY tsconfig*.json ./
 COPY src ./src
 RUN npm run build && npm prune --omit=dev
