@@ -1,0 +1,36 @@
+# Render Blueprint — deploys the trading engine as a single always-on
+# web service with a persistent disk for SQLite + logs.
+#
+# NOTE: 24x7 trading needs a PAID instance type. Free instances sleep and
+# do not support disks; UptimeRobot pinging /health every 5 min keeps the
+# process warm and gives you downtime alerts.
+services:
+  - type: web
+    name: algo-engine
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    region: singapore # closest region to NSE for lower latency
+    healthCheckPath: /health
+    disk:
+      name: algo-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: PORT
+        value: "4000"
+      - key: DB_PATH
+        value: /data/trading.db
+      - key: LOG_DIR
+        value: /data/logs
+      - key: PAPER_TRADING
+        value: "true" # flip to "false" only when you are ready for live money
+      - key: SMARTAPI_API_KEY
+        sync: false # set secrets in the Render dashboard
+      - key: SMARTAPI_CLIENT_CODE
+        sync: false
+      - key: SMARTAPI_MPIN
+        sync: false
+      - key: SMARTAPI_TOTP_SECRET
+        sync: false

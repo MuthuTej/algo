@@ -1,0 +1,24 @@
+# deps
+node_modules/
+
+# builds
+dist/
+.expo/
+web-build/
+
+# runtime data
+backend/data/
+backend/logs/
+*.db
+*.db-wal
+*.db-shm
+
+# env & secrets
+.env
+.env.*
+!.env.example
+
+# misc
+coverage/
+.DS_Store
+*.log

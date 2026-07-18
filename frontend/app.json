@@ -1,0 +1,20 @@
+{
+  "expo": {
+    "name": "Algo Engine",
+    "slug": "algo-engine",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0B0F14",
+    "splash": {
+      "backgroundColor": "#0B0F14"
+    },
+    "ios": {
+      "supportsTablet": false
+    },
+    "android": {
+      "package": "com.personal.algoengine"
+    },
+    "platforms": ["ios", "android"]
+  }
+}

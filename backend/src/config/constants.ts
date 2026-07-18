@@ -1,0 +1,77 @@
+import { StrategyConfig } from '../types';
+
+/** Angel One SmartAPI endpoints. */
+export const SMARTAPI = {
+  BASE_URL: 'https://apiconnect.angelone.in',
+  LOGIN: '/rest/auth/angelbroking/user/v1/loginByPassword',
+  LOGOUT: '/rest/secure/angelbroking/user/v1/logout',
+  GENERATE_TOKENS: '/rest/auth/angelbroking/jwt/v1/generateTokens',
+  PROFILE: '/rest/secure/angelbroking/user/v1/getProfile',
+  CANDLE_DATA: '/rest/secure/angelbroking/historical/v1/getCandleData',
+  LTP_DATA: '/rest/secure/angelbroking/order/v1/getLtpData',
+  PLACE_ORDER: '/rest/secure/angelbroking/order/v1/placeOrder',
+  ORDER_BOOK: '/rest/secure/angelbroking/order/v1/getOrderBook',
+  POSITIONS: '/rest/secure/angelbroking/order/v1/getPosition',
+  INSTRUMENT_MASTER_URL:
+    'https://margincalculator.angelbroking.com/OpenAPI_File/files/OpenAPIScripMaster.json',
+  WS_URL: 'wss://smartapisocket.angelone.in/smart-stream',
+} as const;
+
+/** SmartAPI websocket subscribe modes. */
+export const WS_MODE = { LTP: 1, QUOTE: 2, SNAP_QUOTE: 3 } as const;
+
+/** SmartAPI websocket exchange type codes. */
+export const WS_EXCHANGE: Record<string, number> = {
+  NSE: 1,
+  NFO: 2,
+  BSE: 3,
+  BFO: 4,
+  MCX: 5,
+  NCDEX: 7,
+  CDS: 13,
+};
+
+/** IANA timezone all market logic runs in. */
+export const IST_TZ = 'Asia/Kolkata';
+
+/** Cron expressions (all evaluated in IST, weekdays only). */
+export const CRON = {
+  LOGIN: '0 9 * * 1-5', // 09:00 login + connect feed
+  INIT_STRATEGY: '45 9 * * 1-5', // 09:45 read 09:30 candle, arm entries
+  SQUARE_OFF: '20 15 * * 1-5', // 15:20 square off everything
+  MARKET_CLOSE: '30 15 * * 1-5', // 15:30 logout + finalise day
+} as const;
+
+/** Default runtime config written to the DB on first boot. */
+export const DEFAULT_CONFIG: StrategyConfig = {
+  underlying: 'NIFTY',
+  underlyingToken: '26000',
+  underlyingSymbol: 'Nifty 50',
+  lots: 1,
+  entryMultiplier: 1.2,
+  initialSlPct: 0.07,
+  trailStepPct: 0.01,
+  trailMovePct: 0.01,
+  dailyMaxLoss: 2500,
+  dailyMaxProfit: 10000,
+  maxTradesPerDay: 2,
+  killSwitch: false,
+  paperTrading: true,
+  enabled: true,
+};
+
+/** Order placement retry policy. */
+export const ORDER_RETRY = {
+  MAX_ATTEMPTS: 3,
+  BACKOFF_MS: 1500,
+  /** Order book polling while waiting for a fill */
+  POLL_INTERVAL_MS: 1000,
+  POLL_MAX_ATTEMPTS: 20,
+} as const;
+
+/** Websocket reconnect policy. */
+export const FEED_RECONNECT = {
+  BASE_DELAY_MS: 1000,
+  MAX_DELAY_MS: 30000,
+  HEARTBEAT_INTERVAL_MS: 25000,
+} as const;
