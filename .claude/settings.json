@@ -1,0 +1,22 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx -y npm@10.9.8 ci --dry-run --no-audit --no-fund)",
+      "Bash(npx -y npm@12 ci --dry-run --no-audit --no-fund)",
+      "Bash(rm -rf /private/tmp/claude-501/-Users-muthuraj-Desktop-algo/67c2eb63-d604-4402-8ab6-684a84a075be/scratchpad/ci-repro)",
+      "Bash(mkdir -p /private/tmp/claude-501/-Users-muthuraj-Desktop-algo/67c2eb63-d604-4402-8ab6-684a84a075be/scratchpad/ci-repro)",
+      "Bash(cp /Users/muthuraj/Desktop/algo/backend/package.json /Users/muthuraj/Desktop/algo/backend/package-lock.json /private/tmp/claude-501/-Users-muthuraj-Desktop-algo/67c2eb63-d604-4402-8ab6-684a84a075be/scratchpad/ci-repro/)",
+      "Bash(npx -y npm@10.9.8 ci --ignore-scripts --no-audit --no-fund)",
+      "Bash(/usr/libexec/java_home -V)",
+      "Read(//Users/muthuraj/Library/Android/sdk/platforms/**)",
+      "Bash(cd \"/Users/muthuraj/Desktop/algo/frontend/android\")",
+      "Bash(printf 'sdk.dir=/Users/muthuraj/Library/Android/sdk\\\\n')",
+      "Bash(export JAVA_HOME=\"/Users/muthuraj/Library/Java/JavaVirtualMachines/jbr-17.0.14/Contents/Home\")",
+      "Bash(export ANDROID_HOME=\"$HOME/Library/Android/sdk\")",
+      "Bash(./gradlew assembleRelease --no-daemon)",
+      "Bash(awk '{print $3\"% CPU\", $11, $12}')",
+      "Bash(cp \"/Users/muthuraj/Desktop/algo/frontend/android/app/build/outputs/apk/release/app-release.apk\" \"/Users/muthuraj/Desktop/AlgoEngine.apk\")",
+      "Read(//Users/muthuraj/Desktop/**)"
+    ]
+  }
+}

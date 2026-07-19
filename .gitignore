@@ -5,6 +5,9 @@ node_modules/
 dist/
 .expo/
 web-build/
+# expo prebuild output — regenerate with: npx expo prebuild --platform android
+frontend/android/
+frontend/ios/
 
 # runtime data
 backend/data/

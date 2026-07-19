@@ -34,6 +34,9 @@ export const api = {
   updateConfig: async (patch: Partial<StrategyConfig>): Promise<StrategyConfig> =>
     (await http.post('/config', patch)).data,
 
+  testLogin: async (): Promise<{ ok: boolean; message: string }> =>
+    (await http.post('/test-login')).data,
+
   startStrategy: async (): Promise<void> => void (await http.post('/strategy/start')),
   stopStrategy: async (): Promise<void> => void (await http.post('/strategy/stop')),
   squareOff: async (): Promise<void> => void (await http.post('/squareoff')),

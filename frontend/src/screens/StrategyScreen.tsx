@@ -35,6 +35,19 @@ export default function StrategyScreen() {
     }
   };
 
+  const testLogin = async () => {
+    setBusy('testlogin');
+    try {
+      const r = await api.testLogin();
+      Alert.alert(r.ok ? 'Login OK ✓' : 'Login failed', r.message);
+    } catch (err) {
+      const e = err as { response?: { data?: { message?: string } }; message?: string };
+      Alert.alert('Login failed', e.response?.data?.message ?? e.message ?? 'Unknown error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const confirmThen = (title: string, message: string, fn: () => void) =>
     Alert.alert(title, message, [
       { text: 'Cancel', style: 'cancel' },
@@ -60,6 +73,12 @@ export default function StrategyScreen() {
 
       <Card>
         <SectionTitle>Controls</SectionTitle>
+        <PrimaryButton
+          title="TEST BROKER LOGIN"
+          color={colors.blue}
+          loading={busy === 'testlogin'}
+          onPress={() => void testLogin()}
+        />
         <PrimaryButton
           title="START STRATEGY"
           color={colors.green}

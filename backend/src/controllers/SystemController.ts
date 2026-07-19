@@ -23,4 +23,10 @@ export class SystemController {
     res.json({ ok: true, message: 'Restarting engine…' });
     await this.orchestrator.softRestart();
   };
+
+  /** GET|POST /test-login — verify SmartAPI credentials any time (incl. weekends). */
+  public testLogin = async (_req: Request, res: Response): Promise<void> => {
+    const result = await this.orchestrator.testBrokerLogin();
+    res.status(result.ok ? 200 : 502).json(result);
+  };
 }

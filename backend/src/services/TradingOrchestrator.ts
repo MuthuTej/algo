@@ -94,6 +94,42 @@ export class TradingOrchestrator extends EventEmitter {
 
   // ── scheduled routines ─────────────────────────────────────────────────
 
+  /**
+   * Credential/connectivity test, usable any time including weekends:
+   * logs in to SmartAPI, verifies tokens arrived, then logs out again.
+   * Never disturbs a live session — if one is active it just reports OK.
+   */
+  public async testBrokerLogin(): Promise<{ ok: boolean; message: string }> {
+    if (!hasBrokerCredentials()) {
+      return { ok: false, message: 'SMARTAPI_* environment variables are missing or empty' };
+    }
+    if (this.market.isBrokerConnected()) {
+      return { ok: true, message: 'Broker session already active — login is working' };
+    }
+    try {
+      const session = await this.broker.login();
+      const ok = Boolean(session.jwtToken && session.feedToken);
+      await this.broker.logout();
+      this.journal.record(
+        ok ? 'info' : 'error',
+        'Orchestrator',
+        ok
+          ? 'Test login OK — jwt + feed tokens received, session closed again'
+          : 'Test login: response had no tokens — check the API key',
+      );
+      return {
+        ok,
+        message: ok
+          ? 'SmartAPI login OK — jwt + feed tokens received, session closed again'
+          : 'Login responded but tokens were missing — check the API key',
+      };
+    } catch (err) {
+      const message = (err as Error).message;
+      this.journal.record('error', 'Orchestrator', `Test login FAILED: ${message}`);
+      return { ok: false, message };
+    }
+  }
+
   /** 09:00 — login + connect feed + subscribe spot. */
   public async loginRoutine(): Promise<void> {
     const cfg = this.getConfig();

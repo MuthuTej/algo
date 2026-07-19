@@ -38,6 +38,9 @@ export function buildRouter(orchestrator: TradingOrchestrator): Router {
   router.post('/strategy/stop', strategy.stop);
   router.post('/squareoff', strategy.squareOff);
   router.post('/restart', system.restart);
+  // both verbs so it can be tested from a phone browser's address bar
+  router.get('/test-login', system.testLogin);
+  router.post('/test-login', system.testLogin);
 
   return router;
 }
