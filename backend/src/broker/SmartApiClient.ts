@@ -100,20 +100,27 @@ export class SmartApiClient implements IBroker {
     fromdate: string;
     todate: string;
   }): Promise<Candle[]> {
-    const res = await this.http.post<
-      SmartApiEnvelope<Array<[string, number, number, number, number, number]>>
-    >(SMARTAPI.CANDLE_DATA, params, { headers: this.authHeaders() });
-    if (!res.data.status || !Array.isArray(res.data.data)) {
-      throw new Error(`getCandleData failed: ${res.data.message}`);
+    try {
+      const res = await this.http.post<
+        SmartApiEnvelope<Array<[string, number, number, number, number, number]>>
+      >(SMARTAPI.CANDLE_DATA, params, { headers: this.authHeaders() });
+      if (!res.data.status || !Array.isArray(res.data.data)) {
+        throw new Error(`getCandleData failed: ${res.data.message}`);
+      }
+      return res.data.data.map((row) => ({
+        timestamp: row[0],
+        open: row[1],
+        high: row[2],
+        low: row[3],
+        close: row[4],
+        volume: row[5],
+      }));
+    } catch (err: any) {
+      if (err.isAxiosError && err.response) {
+        throw new Error(`getCandleData failed: ${err.response.status} - ${JSON.stringify(err.response.data)}`);
+      }
+      throw err;
     }
-    return res.data.data.map((row) => ({
-      timestamp: row[0],
-      open: row[1],
-      high: row[2],
-      low: row[3],
-      close: row[4],
-      volume: row[5],
-    }));
   }
 
   public async getLtp(params: {

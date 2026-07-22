@@ -188,6 +188,7 @@ export class TradingOrchestrator extends EventEmitter {
         [OptionType.CE, atm.ce],
         [OptionType.PE, atm.pe],
       ] as const) {
+        await new Promise((r) => setTimeout(r, 1000));
         const candle = await this.market.get0930Candle(instrument.exch_seg, instrument.token);
         const entryLevel = round2(candle.open * cfg.entryMultiplier);
         legs.push({
