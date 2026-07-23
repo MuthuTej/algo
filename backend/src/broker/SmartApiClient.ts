@@ -99,7 +99,7 @@ export class SmartApiClient implements IBroker {
     interval: 'ONE_MINUTE' | 'FIVE_MINUTE' | 'FIFTEEN_MINUTE' | 'ONE_DAY';
     fromdate: string;
     todate: string;
-  }): Promise<Candle[]> {
+  }, attempt = 1): Promise<Candle[]> {
     try {
       const res = await this.http.post<
         SmartApiEnvelope<Array<[string, number, number, number, number, number]>>
@@ -117,6 +117,12 @@ export class SmartApiClient implements IBroker {
       }));
     } catch (err: any) {
       if (err.isAxiosError && err.response) {
+        const isRateLimit = err.response.status === 403 || err.response.status === 429;
+        if (isRateLimit && attempt <= 3) {
+          log.warn(`getCandles rate limited (${err.response.status}), retrying attempt ${attempt}...`);
+          await new Promise((r) => setTimeout(r, 2000 * attempt));
+          return this.getCandles(params, attempt + 1);
+        }
         throw new Error(`getCandleData failed: ${err.response.status} - ${JSON.stringify(err.response.data)}`);
       }
       throw err;
