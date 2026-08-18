@@ -2,7 +2,8 @@ import { EventEmitter } from 'events';
 import { IBroker } from '../broker/IBroker';
 import { SmartApiFeed } from '../broker/SmartApiFeed';
 import { findAtmOptions } from '../broker/InstrumentMaster';
-import { istCandleStamp, istDateStr } from '../utils/time';
+import { istCandleStamp, istDateStr, sleep } from '../utils/time';
+import { BASE_CANDLE } from '../config/constants';
 import { AtmOptions, Candle, StrategyConfig, Tick } from '../types';
 import { JournalEngine } from './JournalEngine';
 
@@ -11,7 +12,7 @@ import { JournalEngine } from './JournalEngine';
  *   - SmartAPI login/logout
  *   - live feed lifecycle + tick cache
  *   - instrument master + ATM option resolution
- *   - historical candles (the 09:30 15-minute candle)
+ *   - historical candles (the 09:20 1-minute base candle)
  *
  * Emits: 'tick' (Tick), 'feedStatus' (boolean)
  */
@@ -81,33 +82,48 @@ export class MarketEngine extends EventEmitter {
   }
 
   /**
-   * Fetch today's 15-minute candles for an instrument and return the candle
-   * whose timestamp is exactly 09:30 IST.
+   * Fetch today's 1-minute candles for an instrument and return the base
+   * candle — the one stamped exactly 09:20 IST, whose OPEN is the base price
+   * every entry level is derived from.
+   *
+   * Retried a few times: at 09:21 the broker occasionally has not published
+   * the just-closed minute yet.
    */
-  public async get0930Candle(exchange: string, symboltoken: string): Promise<Candle> {
+  public async getBaseCandle(exchange: string, symboltoken: string): Promise<Candle> {
     const today = istDateStr();
-    const candles = await this.broker.getCandles({
-      exchange,
-      symboltoken,
-      interval: 'FIFTEEN_MINUTE',
-      fromdate: `${today} 09:15`,
-      todate: istCandleStamp(),
-    });
-    this.journal.record(
-      'info',
-      'MarketEngine',
-      `Fetched ${candles.length} candles for token ${symboltoken}`,
-    );
-    const candle = candles.find((c) => {
-      // SmartAPI stamps: "2026-07-18T09:30:00+05:30"
-      return c.timestamp.includes('T09:30');
-    });
-    if (!candle) {
-      throw new Error(
-        `09:30 candle not found for token ${symboltoken} (got ${candles.length} candles)`,
+    let lastCount = 0;
+
+    for (let attempt = 1; attempt <= BASE_CANDLE.FETCH_RETRIES; attempt++) {
+      const candles = await this.broker.getCandles({
+        exchange,
+        symboltoken,
+        interval: BASE_CANDLE.INTERVAL,
+        fromdate: `${today} ${BASE_CANDLE.FROM}`,
+        todate: istCandleStamp(),
+      });
+      lastCount = candles.length;
+      this.journal.record(
+        'info',
+        'MarketEngine',
+        `Fetched ${candles.length} 1-min candles for token ${symboltoken} (attempt ${attempt})`,
       );
+      // SmartAPI stamps: "2026-07-18T09:20:00+05:30"
+      const candle = candles.find((c) => c.timestamp.includes(`T${BASE_CANDLE.TIME}`));
+      if (candle) return candle;
+
+      if (attempt < BASE_CANDLE.FETCH_RETRIES) {
+        this.journal.record(
+          'warn',
+          'MarketEngine',
+          `${BASE_CANDLE.TIME} candle not published yet for token ${symboltoken} — retrying`,
+        );
+        await sleep(BASE_CANDLE.FETCH_RETRY_DELAY_MS);
+      }
     }
-    return candle;
+
+    throw new Error(
+      `${BASE_CANDLE.TIME} 1-min candle not found for token ${symboltoken} (got ${lastCount} candles)`,
+    );
   }
 
   /** Subscribe option tokens (NFO) and/or the spot (NSE) to the live feed. */

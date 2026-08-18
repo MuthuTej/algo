@@ -7,7 +7,7 @@ Single-process Node.js engine + thin mobile dashboard. One user, no auth.
 │                                                                                   │
 │  node-cron (IST)      TradingOrchestrator (composition root)                      │
 │  09:00 ─ login ─────►  ┌──────────────┐   ticks   ┌────────────────┐              │
-│  09:45 ─ init ──────►  │ MarketEngine │ ────────► │ StrategyEngine │              │
+│  09:21 ─ init ──────►  │ MarketEngine │ ────────► │ StrategyEngine │              │
 │  15:20 ─ squareoff ─►  └──────┬───────┘           └───┬───────┬────┘              │
 │  15:30 ─ close ─────►        │                     buySignal  exitSignal          │
 │                              │                        │       │                   │
@@ -42,7 +42,8 @@ Single-process Node.js engine + thin mobile dashboard. One user, no auth.
 
 ### engines/
 - **MarketEngine** — owns session + feed lifecycle, tick cache
-  (token → last LTP), ATM resolution, and the 09:30 15-minute candle fetch.
+  (token → last LTP), ATM resolution, and the 09:20 1-minute base candle
+  fetch (retried while the broker has not published the minute yet).
 - **StrategyEngine** — the state machine (enums only). Consumes ticks:
   - `WAITING_FOR_ENTRY`: LTP ≥ entry level → risk gate → `buySignal`
   - `TRAILING`: feeds TrailingStopEngine → `exitSignal` on SL touch
@@ -50,7 +51,7 @@ Single-process Node.js engine + thin mobile dashboard. One user, no auth.
   orchestrator (`onBuyFilled`, `onBuyFailed`, `onExitFilled`,
   `restorePosition`).
 - **TrailingStopEngine** — isolated & dependency-free.
-  `SL = entry·(1−7%) + steps·1%·entry`, `steps = ⌊gain%/1%⌋` off the
+  `SL = entry·(1−3%) + steps·1%·entry`, `steps = ⌊gain%/1%⌋` off the
   **highest** price. Monotonic (never down), gap-safe (never skips),
   float-tolerant. `initialize / updateTick / getCurrentSL / shouldExit /
   reset` + `restore()` for crash recovery. 27 dedicated unit tests.
@@ -78,19 +79,21 @@ swept at square-off.
 inside the 09:00–15:30 IST window it re-logs-in, reconnects the feed, and
 if an OPEN position exists in SQLite it re-subscribes the token and
 `TrailingStopEngine.restore()`s from the persisted highest price — the SL
-resumes exactly where it was. After 09:45 with no position it re-runs
-strategy init (the 09:30 candle is historical data, so a late boot still
+resumes exactly where it was. After 09:21 with no position it re-runs
+strategy init (the 09:20 candle is historical data, so a late boot still
 arms correct entry levels).
 
 ## Timezone strategy
 The server can run in any TZ (Render = UTC). Every market decision goes
 through `utils/time.ts` which formats via `Intl` in `Asia/Kolkata`; cron
 jobs pass `timezone: 'Asia/Kolkata'`. Weekend/holiday behaviour: cron only
-fires Mon–Fri; on NSE holidays login succeeds but no 09:30 candle exists,
+fires Mon–Fri; on NSE holidays login succeeds but no 09:20 candle exists,
 so the day aborts safely.
 
 ## Data model (SQLite, WAL)
-- `config` — key/value JSON (strategy tunables; secrets stay in env)
+- `config` — key/value JSON (strategy tunables; secrets stay in env).
+  Value migrations are versioned in `PRAGMA user_version`, so a strategy
+  change reaches deployments whose DB already holds the old defaults.
 - `positions` — one row per position incl. `current_sl`/`highest_price`
   (updated while trailing → crash-safe), exit price/reason/pnl
 - `trades` — every fill with order id/status

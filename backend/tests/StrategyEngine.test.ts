@@ -79,7 +79,7 @@ function fillBuy(h: Harness, leg: LegSetup, fillPrice: number): void {
 }
 
 describe('StrategyEngine — session lifecycle', () => {
-  it('walks IDLE → LOGIN → CONNECTED → WAITING_FOR_0930_CANDLE → WAITING_FOR_ENTRY', () => {
+  it('walks IDLE → LOGIN → CONNECTED → WAITING_FOR_BASE_CANDLE → WAITING_FOR_ENTRY', () => {
     const h = makeHarness();
     const seen: TradingState[] = [];
     h.engine.on('stateChange', (s: TradingState) => seen.push(s));
@@ -87,7 +87,7 @@ describe('StrategyEngine — session lifecycle', () => {
     expect(seen).toEqual([
       TradingState.LOGIN,
       TradingState.CONNECTED,
-      TradingState.WAITING_FOR_0930_CANDLE,
+      TradingState.WAITING_FOR_BASE_CANDLE,
       TradingState.WAITING_FOR_ENTRY,
     ]);
   });

@@ -9,7 +9,7 @@ import { TradingOrchestrator } from '../services/TradingOrchestrator';
  * login fails soft / no candle appears, and the engine simply idles.
  *
  *   09:00  login + connect feed
- *   09:45  read 09:30 candle, arm CE/PE entries
+ *   09:21  read the 09:20 1-min candle, arm CE/PE entries
  *   15:20  square off all positions
  *   15:30  logout + finalise day
  */
@@ -34,7 +34,7 @@ export class Scheduler {
       cron.schedule(
         CRON.INIT_STRATEGY,
         () => {
-          journal.record('info', 'Scheduler', '09:45 — strategy init routine');
+          journal.record('info', 'Scheduler', '09:21 — strategy init routine');
           void this.orchestrator.strategyInitRoutine();
         },
         tz,

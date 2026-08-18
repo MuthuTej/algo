@@ -10,7 +10,7 @@ const PIPELINE: TradingState[] = [
   'IDLE',
   'LOGIN',
   'CONNECTED',
-  'WAITING_FOR_0930_CANDLE',
+  'WAITING_FOR_BASE_CANDLE',
   'WAITING_FOR_ENTRY',
   'BUYING',
   'POSITION_OPEN',
@@ -116,8 +116,8 @@ export default function StrategyScreen() {
       <Card>
         <SectionTitle>How the day runs (IST)</SectionTitle>
         <Text style={styles.doc}>09:00 — SmartAPI login, feed connect</Text>
-        <Text style={styles.doc}>09:45 — read 09:30 15-min candle (open × 1.20 = entry)</Text>
-        <Text style={styles.doc}>ticks — buy ATM CE/PE on entry cross, SL −7%, trail +1%/+1%</Text>
+        <Text style={styles.doc}>09:21 — read 09:20 1-min candle (open × 1.25 = entry)</Text>
+        <Text style={styles.doc}>ticks — buy ATM CE/PE on entry cross, SL −3%, trail +1%/+1%</Text>
         <Text style={styles.doc}>15:20 — square off everything</Text>
         <Text style={styles.doc}>15:30 — logout, daily summary</Text>
       </Card>

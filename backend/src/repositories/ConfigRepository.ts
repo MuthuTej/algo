@@ -4,6 +4,24 @@ import { env } from '../config/env';
 import { StrategyConfig } from '../types';
 
 /**
+ * Schema version of the *config values* (not the tables), tracked in
+ * SQLite's PRAGMA user_version so a strategy change reaches deployments
+ * whose DB already holds the previous defaults.
+ *
+ *   1 — 09:20 1-min base candle: entry +25%, initial SL 3%
+ */
+const CONFIG_VERSION = 1;
+
+/**
+ * Values forced onto existing databases when they cross a version, keyed by
+ * the version that introduces them. Only these keys are touched; everything
+ * the user tuned themselves (lots, risk limits, paper/live) is left alone.
+ */
+const MIGRATIONS: Record<number, Partial<StrategyConfig>> = {
+  1: { entryMultiplier: 1.25, initialSlPct: 0.03 },
+};
+
+/**
  * Key/value config persistence. Values are JSON-encoded so numbers and
  * booleans round-trip with their types intact.
  */
@@ -24,6 +42,26 @@ export class ConfigRepository {
       }
     });
     tx();
+  }
+
+  /**
+   * Apply pending config-value migrations. Idempotent: PRAGMA user_version
+   * only ever moves forward, so a redeploy will not overwrite later edits.
+   */
+  public migrate(): string[] {
+    const db = getDb();
+    const current = Number((db.pragma('user_version', { simple: true }) as number) ?? 0);
+    if (current >= CONFIG_VERSION) return [];
+
+    const applied: string[] = [];
+    for (let version = current + 1; version <= CONFIG_VERSION; version++) {
+      const patch = MIGRATIONS[version];
+      if (!patch) continue;
+      this.updateConfig(patch);
+      applied.push(`v${version}: ${JSON.stringify(patch)}`);
+    }
+    db.pragma(`user_version = ${CONFIG_VERSION}`);
+    return applied;
   }
 
   /** Read the full strategy config, falling back to defaults per key. */

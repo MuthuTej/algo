@@ -85,7 +85,7 @@ export default function DashboardScreen() {
       </Card>
 
       <Card>
-        <SectionTitle>Armed Legs (09:30 candle)</SectionTitle>
+        <SectionTitle>Armed Legs (09:20 1-min candle)</SectionTitle>
         {snapshot?.legs?.length ? (
           snapshot.legs.map((leg) => (
             <View key={leg.optionType} style={styles.legRow}>
@@ -107,7 +107,7 @@ export default function DashboardScreen() {
             </View>
           ))
         ) : (
-          <Text style={styles.dim}>Legs arm at 09:45 IST on trading days</Text>
+          <Text style={styles.dim}>Legs arm at 09:21 IST on trading days</Text>
         )}
       </Card>
 

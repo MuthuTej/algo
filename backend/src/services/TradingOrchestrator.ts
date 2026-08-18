@@ -8,6 +8,7 @@ import { JournalEngine } from '../engines/JournalEngine';
 import { StrategyEngine } from '../engines/StrategyEngine';
 import { TrailingStopEngine } from '../engines/TrailingStopEngine';
 import { hasBrokerCredentials } from '../config/env';
+import { BASE_CANDLE } from '../config/constants';
 import { istNowStr, isSessionWindow, istMinutesOfDay, sleep } from '../utils/time';
 import { round2 } from '../utils/num';
 import {
@@ -51,6 +52,10 @@ export class TradingOrchestrator extends EventEmitter {
     super();
     this.journal = new JournalEngine();
     this.journal.configRepo.seedDefaults();
+    const migrated = this.journal.configRepo.migrate();
+    if (migrated.length > 0) {
+      this.journal.record('warn', 'Orchestrator', 'Strategy config migrated', { migrated });
+    }
 
     this.broker = new SmartApiClient();
     this.feed = new SmartApiFeed();
@@ -154,7 +159,7 @@ export class TradingOrchestrator extends EventEmitter {
       this.journal.record(
         'info',
         'Orchestrator',
-        'Session ready — waiting for 09:45 strategy init',
+        'Session ready — waiting for 09:21 strategy init',
       );
     } catch (err) {
       this.journal.record(
@@ -167,7 +172,7 @@ export class TradingOrchestrator extends EventEmitter {
     this.emitStatus(true);
   }
 
-  /** 09:45 — read the 09:30 candle for ATM CE/PE and arm entries. */
+  /** 09:21 — read the 09:20 1-min candle for ATM CE/PE and arm entries. */
   public async strategyInitRoutine(): Promise<void> {
     const cfg = this.getConfig();
     if (!cfg.enabled) return;
@@ -189,7 +194,7 @@ export class TradingOrchestrator extends EventEmitter {
         [OptionType.PE, atm.pe],
       ] as const) {
         await new Promise((r) => setTimeout(r, 2000));
-        const candle = await this.market.get0930Candle(instrument.exch_seg, instrument.token);
+        const candle = await this.market.getBaseCandle(instrument.exch_seg, instrument.token);
         const entryLevel = round2(candle.open * cfg.entryMultiplier);
         legs.push({
           optionType,
@@ -201,7 +206,9 @@ export class TradingOrchestrator extends EventEmitter {
         this.journal.record(
           'info',
           'Orchestrator',
-          `${optionType} ${instrument.symbol}: 09:30 open=${candle.open} → entry=${entryLevel}`,
+          `${optionType} ${instrument.symbol}: ${BASE_CANDLE.TIME} open=${candle.open} → entry=${entryLevel} (+${round2(
+            (cfg.entryMultiplier - 1) * 100,
+          )}%)`,
         );
       }
       this.market.subscribe(
@@ -299,7 +306,7 @@ export class TradingOrchestrator extends EventEmitter {
           `Recovery: instrument ${open.token} not in master`,
         );
       }
-    } else if (istMinutesOfDay() >= 9 * 60 + 45) {
+    } else if (istMinutesOfDay() >= BASE_CANDLE.READY_MINUTE) {
       await this.strategyInitRoutine();
     }
     this.emitStatus(true);

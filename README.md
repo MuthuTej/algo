@@ -19,9 +19,9 @@ Weekdays only, all times IST:
 | Time | Action |
 |------|--------|
 | 09:00 | SmartAPI login (MPIN + TOTP), download instrument master, connect WebSocket feed |
-| 09:45 | Fetch 15-min candles for ATM CE & PE of the nearest weekly expiry, read the **09:30 candle OPEN** |
-| ticks | Entry level = `open × 1.20` per leg. First leg whose LTP crosses its level is bought (MARKET, default 1 lot) |
-| live  | Initial SL = **7% below the executed buy price**; every completed **+1%** move of entry raises SL by **+1%** (never down, never skipping steps) |
+| 09:21 | Fetch **1-min** candles for ATM CE & PE of the nearest weekly expiry, read the **09:20 candle OPEN** as the base price |
+| ticks | Entry level = `base × 1.25` (**+25%**) per leg. First leg whose LTP crosses its level is bought (MARKET, default 1 lot) |
+| live  | Initial SL = **3% below the executed buy price**; every completed **+1%** move of entry raises SL by **+1%** (never down, never skipping steps) |
 | exit  | The moment LTP ≤ SL → SELL MARKET |
 | 15:20 | Square off everything |
 | 15:30 | Logout, daily summary |
@@ -52,7 +52,7 @@ backend/src
 frontend/              Expo app: Dashboard · Strategy · Position · Trades · Logs · Settings
 ```
 
-State machine: `IDLE → LOGIN → CONNECTED → WAITING_FOR_0930_CANDLE →
+State machine: `IDLE → LOGIN → CONNECTED → WAITING_FOR_BASE_CANDLE →
 WAITING_FOR_ENTRY → BUYING → POSITION_OPEN → TRAILING → EXITING →
 MARKET_CLOSED` (enums, never boolean flags).
 
@@ -71,7 +71,7 @@ cd backend
 npm install
 cp .env.example .env        # fill in your SmartAPI credentials
 npm run dev                 # ts watch mode
-npm test                    # 53 unit tests (TrailingStop/Risk/Strategy engines)
+npm test                    # 57 unit tests (TrailingStop/Risk/Strategy engines + params)
 npm run build && npm start  # production build
 ```
 
@@ -156,4 +156,5 @@ docker run -p 4000:4000 --env-file .env -v algo-data:/data \
   `MANUAL INTERVENTION REQUIRED` — check your broker terminal.
 - The 15:20 square-off also sweeps DB-orphaned positions (crash safety).
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for module-by-module detail.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for module-by-module detail
+and [docs/DEPLOY-EC2.md](docs/DEPLOY-EC2.md) for the EC2 deployment runbook.

@@ -18,8 +18,8 @@ import { StrategyConfig } from '../types';
 /** Numeric fields rendered as editable inputs, with labels + hints. */
 const NUMERIC_FIELDS: Array<{ key: keyof StrategyConfig; label: string; hint: string }> = [
   { key: 'lots', label: 'Lots per trade', hint: 'quantity = lots × lot size' },
-  { key: 'entryMultiplier', label: 'Entry multiplier', hint: '1.20 = candle open + 20%' },
-  { key: 'initialSlPct', label: 'Initial SL %', hint: '0.07 = 7% below entry' },
+  { key: 'entryMultiplier', label: 'Entry multiplier', hint: '1.25 = base candle open + 25%' },
+  { key: 'initialSlPct', label: 'Initial SL %', hint: '0.03 = 3% below entry' },
   { key: 'trailStepPct', label: 'Trail step %', hint: '0.01 = every +1% of entry' },
   { key: 'trailMovePct', label: 'Trail move %', hint: '0.01 = SL up 1% of entry' },
   { key: 'dailyMaxLoss', label: 'Daily max loss (₹)', hint: 'square off + stop for the day' },

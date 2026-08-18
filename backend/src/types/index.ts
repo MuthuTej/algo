@@ -8,7 +8,7 @@ export enum TradingState {
   IDLE = 'IDLE',
   LOGIN = 'LOGIN',
   CONNECTED = 'CONNECTED',
-  WAITING_FOR_0930_CANDLE = 'WAITING_FOR_0930_CANDLE',
+  WAITING_FOR_BASE_CANDLE = 'WAITING_FOR_BASE_CANDLE',
   WAITING_FOR_ENTRY = 'WAITING_FOR_ENTRY',
   BUYING = 'BUYING',
   POSITION_OPEN = 'POSITION_OPEN',
@@ -67,7 +67,7 @@ export interface Instrument {
 
 /** OHLCV candle (times are IST wall-clock strings from SmartAPI). */
 export interface Candle {
-  timestamp: string; // e.g. 2026-07-18T09:30:00+05:30
+  timestamp: string; // e.g. 2026-07-18T09:20:00+05:30
   open: number;
   high: number;
   low: number;
@@ -91,11 +91,11 @@ export interface AtmOptions {
   pe: Instrument;
 }
 
-/** Per-leg strategy setup computed from the 09:30 candle. */
+/** Per-leg strategy setup computed from the 09:20 base candle. */
 export interface LegSetup {
   optionType: OptionType;
   instrument: Instrument;
-  /** OPEN of the 09:30 15-minute candle */
+  /** OPEN of the 09:20 1-minute base candle */
   candleOpen: number;
   /** candleOpen x entryMultiplier */
   entryLevel: number;
@@ -160,9 +160,9 @@ export interface StrategyConfig {
   underlyingSymbol: string;
   /** Number of lots to buy per trade */
   lots: number;
-  /** Entry = candleOpen x entryMultiplier (1.20 per spec) */
+  /** Entry = candleOpen x entryMultiplier (1.25 = +25% per spec) */
   entryMultiplier: number;
-  /** Initial SL percent below executed entry (0.07 = 7%) */
+  /** Initial SL percent below executed entry (0.03 = 3%) */
   initialSlPct: number;
   /** Every completed +trailStepPct move of entry ... */
   trailStepPct: number;

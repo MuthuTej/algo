@@ -30,12 +30,12 @@ const TRANSITIONS: Record<TradingState, TradingState[]> = {
   [TradingState.IDLE]: [TradingState.LOGIN, TradingState.MARKET_CLOSED],
   [TradingState.LOGIN]: [TradingState.CONNECTED, TradingState.IDLE],
   [TradingState.CONNECTED]: [
-    TradingState.WAITING_FOR_0930_CANDLE,
+    TradingState.WAITING_FOR_BASE_CANDLE,
     TradingState.TRAILING,
     TradingState.MARKET_CLOSED,
     TradingState.IDLE,
   ],
-  [TradingState.WAITING_FOR_0930_CANDLE]: [
+  [TradingState.WAITING_FOR_BASE_CANDLE]: [
     TradingState.WAITING_FOR_ENTRY,
     TradingState.MARKET_CLOSED,
     TradingState.IDLE,
@@ -114,10 +114,10 @@ export class StrategyEngine extends EventEmitter {
   }
 
   public beginCandleWait(): void {
-    this.transition(TradingState.WAITING_FOR_0930_CANDLE);
+    this.transition(TradingState.WAITING_FOR_BASE_CANDLE);
   }
 
-  /** Arm CE/PE entry levels computed from the 09:30 candle. */
+  /** Arm CE/PE entry levels computed from the 09:20 1-min base candle. */
   public armLegs(legs: LegSetup[]): void {
     this.legs = legs;
     for (const leg of legs) {

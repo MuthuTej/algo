@@ -4,7 +4,7 @@ export type TradingState =
   | 'IDLE'
   | 'LOGIN'
   | 'CONNECTED'
-  | 'WAITING_FOR_0930_CANDLE'
+  | 'WAITING_FOR_BASE_CANDLE'
   | 'WAITING_FOR_ENTRY'
   | 'BUYING'
   | 'POSITION_OPEN'

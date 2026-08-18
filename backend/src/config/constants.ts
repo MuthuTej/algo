@@ -34,10 +34,29 @@ export const WS_EXCHANGE: Record<string, number> = {
 /** IANA timezone all market logic runs in. */
 export const IST_TZ = 'Asia/Kolkata';
 
+/**
+ * The base candle every entry level is derived from: the ONE-MINUTE candle
+ * stamped 09:20 IST. It covers 09:20:00-09:20:59, so it is only complete
+ * (and fetchable) from 09:21 onwards — hence CRON.INIT_STRATEGY at 09:21.
+ */
+export const BASE_CANDLE = {
+  /** SmartAPI candle interval */
+  INTERVAL: 'ONE_MINUTE',
+  /** IST wall-clock stamp of the candle whose OPEN is the base price */
+  TIME: '09:20',
+  /** Start of the history window we request (market open) */
+  FROM: '09:15',
+  /** Minutes since IST midnight from which the candle can be read */
+  READY_MINUTE: 9 * 60 + 21,
+  /** Retries while the broker has not published the candle yet */
+  FETCH_RETRIES: 3,
+  FETCH_RETRY_DELAY_MS: 3000,
+} as const;
+
 /** Cron expressions (all evaluated in IST, weekdays only). */
 export const CRON = {
   LOGIN: '0 9 * * 1-5', // 09:00 login + connect feed
-  INIT_STRATEGY: '45 9 * * 1-5', // 09:45 read 09:30 candle, arm entries
+  INIT_STRATEGY: '21 9 * * 1-5', // 09:21 read 09:20 1-min candle, arm entries
   SQUARE_OFF: '20 15 * * 1-5', // 15:20 square off everything
   MARKET_CLOSE: '30 15 * * 1-5', // 15:30 logout + finalise day
 } as const;
@@ -48,8 +67,8 @@ export const DEFAULT_CONFIG: StrategyConfig = {
   underlyingToken: '26000',
   underlyingSymbol: 'Nifty 50',
   lots: 1,
-  entryMultiplier: 1.2,
-  initialSlPct: 0.07,
+  entryMultiplier: 1.25,
+  initialSlPct: 0.03,
   trailStepPct: 0.01,
   trailMovePct: 0.01,
   dailyMaxLoss: 2500,
