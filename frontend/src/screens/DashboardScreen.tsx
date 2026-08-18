@@ -35,7 +35,7 @@ export default function DashboardScreen() {
       {!socketConnected && (
         <Card style={{ borderColor: colors.red }}>
           <Text style={{ color: colors.red, fontWeight: '700' }}>
-            Not connected to backend — check API_BASE_URL in src/config.ts
+            Not connected to backend — set the URL in Settings → Backend
           </Text>
         </Card>
       )}

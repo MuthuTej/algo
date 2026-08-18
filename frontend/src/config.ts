@@ -1,9 +1,9 @@
 /**
- * Backend location.
- * - Local dev: your machine's LAN IP so a phone on the same WiFi can reach it.
- * - Production: your Render URL, e.g. https://algo-engine.onrender.com
+ * Default backend location, used on first launch and until you change it.
+ *
+ * The URL the app actually uses is stored on the device and edited in
+ * **Settings → Backend**, so pointing the app at a new engine (new Render
+ * service, an EC2 IP, a LAN address during dev) never requires a rebuild.
+ * This constant only seeds a fresh install.
  */
-export const API_BASE_URL = 'http://65.2.220.136:4000';
-
-/** Socket.IO connects to the same origin as the REST API. */
-export const SOCKET_URL = API_BASE_URL;
+export const DEFAULT_API_BASE_URL = 'https://algo-1-2hqh.onrender.com';

@@ -10,7 +10,9 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { api } from '../api/client';
+import { api, pingBackend } from '../api/client';
+import { getBaseUrl, normalizeBaseUrl, setBaseUrl } from '../api/baseUrl';
+import { useAppSelector } from '../store';
 import { colors, font, spacing } from '../theme';
 import { Card, PrimaryButton, SectionTitle } from '../components/ui';
 import { StrategyConfig } from '../types';
@@ -32,6 +34,10 @@ export default function SettingsScreen() {
   const [config, setConfig] = React.useState<StrategyConfig | null>(null);
   const [draft, setDraft] = React.useState<Record<string, string>>({});
   const [saving, setSaving] = React.useState(false);
+  const [urlDraft, setUrlDraft] = React.useState(getBaseUrl());
+  const [savedUrl, setSavedUrl] = React.useState(getBaseUrl());
+  const [testing, setTesting] = React.useState(false);
+  const connected = useAppSelector((s) => s.status.socketConnected);
 
   const load = React.useCallback(async () => {
     try {
@@ -48,6 +54,48 @@ export default function SettingsScreen() {
   React.useEffect(() => {
     void load();
   }, [load]);
+
+  /** Persist the URL, re-dial the socket and reload config from the new host. */
+  const applyUrl = React.useCallback(
+    async (url: string) => {
+      const saved = await setBaseUrl(url);
+      setSavedUrl(saved);
+      setUrlDraft(saved);
+      // setBaseUrl notifies the socket, which re-dials on its own.
+      await load();
+    },
+    [load],
+  );
+
+  /** Probe /health first so a typo cannot silently strand the app. */
+  const testAndSaveUrl = async () => {
+    const url = normalizeBaseUrl(urlDraft);
+    if (!url) {
+      Alert.alert('Backend URL required', 'Enter the address your engine is reachable at.');
+      return;
+    }
+    setTesting(true);
+    try {
+      const health = await pingBackend(url);
+      await applyUrl(url);
+      Alert.alert(
+        'Connected',
+        `${url}\n\nEngine state: ${health.state}\nUptime: ${Math.round(health.uptimeSec / 60)} min`,
+      );
+    } catch (err) {
+      const message = String((err as Error).message ?? err);
+      Alert.alert(
+        'Could not reach that backend',
+        `${url}\n\n${message}\n\nSave it anyway? The engine may just be offline.`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Save anyway', onPress: () => void applyUrl(url) },
+        ],
+      );
+    } finally {
+      setTesting(false);
+    }
+  };
 
   const save = async () => {
     if (!config) return;
@@ -76,18 +124,14 @@ export default function SettingsScreen() {
     if (!config) return;
     if (key === 'paperTrading' && !value) {
       // flipping to LIVE money — make it deliberate
-      Alert.alert(
-        'Go LIVE?',
-        'Orders will be sent to Angel One with real money. Are you sure?',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'GO LIVE',
-            style: 'destructive',
-            onPress: () => void doToggle(key, value),
-          },
-        ],
-      );
+      Alert.alert('Go LIVE?', 'Orders will be sent to Angel One with real money. Are you sure?', [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'GO LIVE',
+          style: 'destructive',
+          onPress: () => void doToggle(key, value),
+        },
+      ]);
       return;
     }
     await doToggle(key, value);
@@ -102,14 +146,6 @@ export default function SettingsScreen() {
     }
   };
 
-  if (!config) {
-    return (
-      <View style={[styles.screen, styles.center]}>
-        <Text style={{ color: colors.textDim }}>Loading config… (pull the Dashboard to wake the backend)</Text>
-      </View>
-    );
-  }
-
   return (
     <KeyboardAvoidingView
       style={styles.screen}
@@ -117,52 +153,104 @@ export default function SettingsScreen() {
     >
       <ScrollView contentContainerStyle={{ padding: spacing.lg }}>
         <Card>
-          <SectionTitle>Safety</SectionTitle>
-          <ToggleRow
-            label={`Paper trading ${config.paperTrading ? '(simulated fills)' : ''}`}
-            value={config.paperTrading}
-            onChange={(v) => void toggle('paperTrading', v)}
-            danger={!config.paperTrading}
-          />
-          <ToggleRow
-            label="Kill switch (block + square off)"
-            value={config.killSwitch}
-            onChange={(v) => void toggle('killSwitch', v)}
-            danger={config.killSwitch}
-          />
-          <ToggleRow
-            label="Strategy enabled"
-            value={config.enabled}
-            onChange={(v) => void toggle('enabled', v)}
-          />
-        </Card>
-
-        <Card>
-          <SectionTitle>Instrument</SectionTitle>
-          <Text style={styles.instrument}>
-            {config.underlying} (token {config.underlyingToken})
+          <SectionTitle>Backend</SectionTitle>
+          <Text style={styles.hint}>
+            Where the engine is running. Stored on this device — change it any time without
+            rebuilding the app.
           </Text>
-          <Text style={styles.hint}>Change underlying via POST /config (underlying, underlyingToken, underlyingSymbol)</Text>
+          <TextInput
+            style={styles.urlInput}
+            value={urlDraft}
+            onChangeText={setUrlDraft}
+            placeholder="https://algo-engine.onrender.com"
+            placeholderTextColor={colors.textDim}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="url"
+            inputMode="url"
+          />
+          <View style={styles.urlStatusRow}>
+            <View
+              style={[styles.dot, { backgroundColor: connected ? colors.green : colors.red }]}
+            />
+            <Text style={styles.hint}>
+              {!savedUrl
+                ? 'No backend configured'
+                : connected
+                  ? `Connected — ${savedUrl}`
+                  : `Not connected — ${savedUrl}`}
+            </Text>
+          </View>
+          <PrimaryButton
+            title="TEST & SAVE URL"
+            onPress={() => void testAndSaveUrl()}
+            loading={testing}
+            disabled={normalizeBaseUrl(urlDraft) === savedUrl && connected}
+          />
         </Card>
 
-        <Card>
-          <SectionTitle>Strategy Parameters</SectionTitle>
-          {NUMERIC_FIELDS.map((f) => (
-            <View key={f.key} style={styles.fieldRow}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.fieldLabel}>{f.label}</Text>
-                <Text style={styles.hint}>{f.hint}</Text>
-              </View>
-              <TextInput
-                style={styles.input}
-                keyboardType="decimal-pad"
-                value={draft[f.key] ?? ''}
-                onChangeText={(t) => setDraft((d) => ({ ...d, [f.key]: t }))}
+        {!config ? (
+          <Card>
+            <SectionTitle>Strategy</SectionTitle>
+            <Text style={styles.hint}>
+              {savedUrl
+                ? 'Cannot read the config — the engine is unreachable. Check the URL above.'
+                : 'Set the backend URL above to load the strategy settings.'}
+            </Text>
+          </Card>
+        ) : (
+          <>
+            <Card>
+              <SectionTitle>Safety</SectionTitle>
+              <ToggleRow
+                label={`Paper trading ${config.paperTrading ? '(simulated fills)' : ''}`}
+                value={config.paperTrading}
+                onChange={(v) => void toggle('paperTrading', v)}
+                danger={!config.paperTrading}
               />
-            </View>
-          ))}
-          <PrimaryButton title="SAVE PARAMETERS" onPress={() => void save()} loading={saving} />
-        </Card>
+              <ToggleRow
+                label="Kill switch (block + square off)"
+                value={config.killSwitch}
+                onChange={(v) => void toggle('killSwitch', v)}
+                danger={config.killSwitch}
+              />
+              <ToggleRow
+                label="Strategy enabled"
+                value={config.enabled}
+                onChange={(v) => void toggle('enabled', v)}
+              />
+            </Card>
+
+            <Card>
+              <SectionTitle>Instrument</SectionTitle>
+              <Text style={styles.instrument}>
+                {config.underlying} (token {config.underlyingToken})
+              </Text>
+              <Text style={styles.hint}>
+                Change underlying via POST /config (underlying, underlyingToken, underlyingSymbol)
+              </Text>
+            </Card>
+
+            <Card>
+              <SectionTitle>Strategy Parameters</SectionTitle>
+              {NUMERIC_FIELDS.map((f) => (
+                <View key={f.key} style={styles.fieldRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.fieldLabel}>{f.label}</Text>
+                    <Text style={styles.hint}>{f.hint}</Text>
+                  </View>
+                  <TextInput
+                    style={styles.input}
+                    keyboardType="decimal-pad"
+                    value={draft[f.key] ?? ''}
+                    onChangeText={(t) => setDraft((d) => ({ ...d, [f.key]: t }))}
+                  />
+                </View>
+              ))}
+              <PrimaryButton title="SAVE PARAMETERS" onPress={() => void save()} loading={saving} />
+            </Card>
+          </>
+        )}
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -208,6 +296,25 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   fieldLabel: { color: colors.text, fontSize: font.body, fontWeight: '600' },
+  urlInput: {
+    backgroundColor: colors.surfaceAlt,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 8,
+    color: colors.text,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 10,
+    marginTop: spacing.sm,
+    fontSize: font.body,
+  },
+  urlStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: spacing.sm,
+    marginBottom: spacing.xs,
+  },
+  dot: { width: 8, height: 8, borderRadius: 4 },
   hint: { color: colors.textDim, fontSize: font.small, marginTop: 2 },
   instrument: { color: colors.text, fontSize: font.title, fontWeight: '800' },
   input: {

@@ -112,9 +112,13 @@ POST /restart           soft restart + session recovery
 ```bash
 cd frontend
 npm install
-# edit src/config.ts → API_BASE_URL (LAN IP for dev, Render URL for prod)
 npx expo start          # scan the QR with Expo Go
 ```
+
+The backend URL is **not** baked into the bundle. It is stored on the device
+and edited in **Settings → Backend** (TEST & SAVE probes `/health` first), so
+moving the engine never needs an app rebuild. `src/config.ts` only holds the
+first-run default.
 
 Screens: **Dashboard** (connections, state, position, entry/LTP/highest/SL,
 PnL, today's PnL) · **Strategy** (state machine + start/stop/squareoff/
