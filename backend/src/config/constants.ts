@@ -79,6 +79,29 @@ export const DEFAULT_CONFIG: StrategyConfig = {
   enabled: true,
 };
 
+/**
+ * Historical-candle retry policy. Angel One throttles the candle endpoint
+ * hard around market open and reports it in-band (HTTP 200 + status:false),
+ * so backoff here is the difference between arming and losing the day.
+ */
+export const CANDLE_RETRY = {
+  MAX_ATTEMPTS: 4,
+  /** Exponential: 2s, 4s, 8s */
+  BASE_DELAY_MS: 2000,
+} as const;
+
+/**
+ * Strategy-init retry policy. The base candle is historical data, so a later
+ * retry still reads the correct 09:20 open — only the arming time slips.
+ */
+export const STRATEGY_INIT = {
+  MAX_ATTEMPTS: 5,
+  /** Linear: 15s, 30s, 45s, 60s — armed by ~09:24 in the worst case */
+  BACKOFF_MS: 15000,
+  /** Spacing between the CE and PE candle fetches */
+  LEG_FETCH_GAP_MS: 4000,
+} as const;
+
 /** Order placement retry policy. */
 export const ORDER_RETRY = {
   MAX_ATTEMPTS: 3,

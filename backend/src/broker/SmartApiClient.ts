@@ -1,13 +1,29 @@
 import axios, { AxiosInstance } from 'axios';
 import { authenticator } from 'otplib';
-import { SMARTAPI } from '../config/constants';
+import { CANDLE_RETRY, SMARTAPI } from '../config/constants';
 import { env } from '../config/env';
 import { moduleLogger } from '../utils/logger';
 import { Candle, Instrument } from '../types';
 import { BrokerOrderBookEntry, BrokerSession, IBroker, PlaceOrderParams } from './IBroker';
 import { InstrumentMasterStore } from './InstrumentMaster';
+import { sleep } from '../utils/time';
 
 const log = moduleLogger('SmartApiClient');
+
+/**
+ * Angel One signals throttling in-band — HTTP 200 with `status: false` and a
+ * "Too many requests" message — as well as (rarely) with 403/429. Matching the
+ * message is therefore mandatory, not a fallback.
+ */
+export function isThrottleMessage(message: string): boolean {
+  const m = message.toLowerCase();
+  return (
+    m.includes('too many requests') ||
+    m.includes('rate limit') ||
+    m.includes('access rate') ||
+    m.includes('exceeding access')
+  );
+}
 
 interface SmartApiEnvelope<T> {
   status: boolean;
@@ -93,40 +109,62 @@ export class SmartApiClient implements IBroker {
     return this.session;
   }
 
+  /**
+   * Historical candles, retried with exponential backoff on throttling and
+   * transient network failures. Angel One rejects bursts around market open,
+   * and an unretried rejection here strands the strategy for the whole day.
+   */
   public async getCandles(params: {
     exchange: string;
     symboltoken: string;
     interval: 'ONE_MINUTE' | 'FIVE_MINUTE' | 'FIFTEEN_MINUTE' | 'ONE_DAY';
     fromdate: string;
     todate: string;
-  }, attempt = 1): Promise<Candle[]> {
-    try {
-      const res = await this.http.post<
-        SmartApiEnvelope<Array<[string, number, number, number, number, number]>>
-      >(SMARTAPI.CANDLE_DATA, params, { headers: this.authHeaders() });
-      if (!res.data.status || !Array.isArray(res.data.data)) {
-        throw new Error(`getCandleData failed: ${res.data.message}`);
-      }
-      return res.data.data.map((row) => ({
-        timestamp: row[0],
-        open: row[1],
-        high: row[2],
-        low: row[3],
-        close: row[4],
-        volume: row[5],
-      }));
-    } catch (err: any) {
-      if (err.isAxiosError && err.response) {
-        const isRateLimit = err.response.status === 403 || err.response.status === 429;
-        if (isRateLimit && attempt <= 3) {
-          log.warn(`getCandles rate limited (${err.response.status}), retrying attempt ${attempt}...`);
-          await new Promise((r) => setTimeout(r, 2000 * attempt));
-          return this.getCandles(params, attempt + 1);
+  }): Promise<Candle[]> {
+    let lastError = 'unknown error';
+
+    for (let attempt = 1; attempt <= CANDLE_RETRY.MAX_ATTEMPTS; attempt++) {
+      let retryable = false;
+      try {
+        const res = await this.http.post<
+          SmartApiEnvelope<Array<[string, number, number, number, number, number]>>
+        >(SMARTAPI.CANDLE_DATA, params, { headers: this.authHeaders() });
+
+        if (res.data.status && Array.isArray(res.data.data)) {
+          return res.data.data.map((row) => ({
+            timestamp: row[0],
+            open: row[1],
+            high: row[2],
+            low: row[3],
+            close: row[4],
+            volume: row[5],
+          }));
         }
-        throw new Error(`getCandleData failed: ${err.response.status} - ${JSON.stringify(err.response.data)}`);
+        // HTTP 200 but status:false — this is how throttling actually arrives.
+        lastError = res.data.message || res.data.errorcode || 'unknown error';
+        retryable = isThrottleMessage(lastError);
+      } catch (err) {
+        const axiosErr = err as { isAxiosError?: boolean; response?: { status: number; data: unknown }; message?: string };
+        if (axiosErr.isAxiosError && axiosErr.response) {
+          lastError = `${axiosErr.response.status} - ${JSON.stringify(axiosErr.response.data)}`;
+          retryable = axiosErr.response.status === 403 || axiosErr.response.status === 429;
+        } else {
+          // No response at all: timeout / socket error — worth another try.
+          lastError = axiosErr.message ?? String(err);
+          retryable = true;
+        }
       }
-      throw err;
+
+      if (!retryable || attempt === CANDLE_RETRY.MAX_ATTEMPTS) break;
+
+      const delay = CANDLE_RETRY.BASE_DELAY_MS * 2 ** (attempt - 1);
+      log.warn(
+        `getCandles throttled/failed (${lastError}) — retry ${attempt}/${CANDLE_RETRY.MAX_ATTEMPTS - 1} in ${delay}ms`,
+      );
+      await sleep(delay);
     }
+
+    throw new Error(`getCandleData failed: ${lastError}`);
   }
 
   public async getLtp(params: {

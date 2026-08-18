@@ -91,38 +91,44 @@ export class MarketEngine extends EventEmitter {
    */
   public async getBaseCandle(exchange: string, symboltoken: string): Promise<Candle> {
     const today = istDateStr();
-    let lastCount = 0;
+    let lastProblem = 'no attempt made';
 
     for (let attempt = 1; attempt <= BASE_CANDLE.FETCH_RETRIES; attempt++) {
-      const candles = await this.broker.getCandles({
-        exchange,
-        symboltoken,
-        interval: BASE_CANDLE.INTERVAL,
-        fromdate: `${today} ${BASE_CANDLE.FROM}`,
-        todate: istCandleStamp(),
-      });
-      lastCount = candles.length;
-      this.journal.record(
-        'info',
-        'MarketEngine',
-        `Fetched ${candles.length} 1-min candles for token ${symboltoken} (attempt ${attempt})`,
-      );
-      // SmartAPI stamps: "2026-07-18T09:20:00+05:30"
-      const candle = candles.find((c) => c.timestamp.includes(`T${BASE_CANDLE.TIME}`));
-      if (candle) return candle;
+      try {
+        const candles = await this.broker.getCandles({
+          exchange,
+          symboltoken,
+          interval: BASE_CANDLE.INTERVAL,
+          fromdate: `${today} ${BASE_CANDLE.FROM}`,
+          todate: istCandleStamp(),
+        });
+        this.journal.record(
+          'info',
+          'MarketEngine',
+          `Fetched ${candles.length} 1-min candles for token ${symboltoken} (attempt ${attempt})`,
+        );
+        // SmartAPI stamps: "2026-07-18T09:20:00+05:30"
+        const candle = candles.find((c) => c.timestamp.includes(`T${BASE_CANDLE.TIME}`));
+        if (candle) return candle;
+
+        lastProblem = `${BASE_CANDLE.TIME} candle not in the ${candles.length} returned`;
+      } catch (err) {
+        // A throttled or failed request must retry too — not escape the loop.
+        lastProblem = (err as Error).message;
+      }
 
       if (attempt < BASE_CANDLE.FETCH_RETRIES) {
         this.journal.record(
           'warn',
           'MarketEngine',
-          `${BASE_CANDLE.TIME} candle not published yet for token ${symboltoken} — retrying`,
+          `Base candle attempt ${attempt} failed for token ${symboltoken} (${lastProblem}) — retrying`,
         );
         await sleep(BASE_CANDLE.FETCH_RETRY_DELAY_MS);
       }
     }
 
     throw new Error(
-      `${BASE_CANDLE.TIME} 1-min candle not found for token ${symboltoken} (got ${lastCount} candles)`,
+      `${BASE_CANDLE.TIME} 1-min candle unavailable for token ${symboltoken}: ${lastProblem}`,
     );
   }
 

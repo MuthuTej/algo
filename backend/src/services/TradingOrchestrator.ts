@@ -8,7 +8,7 @@ import { JournalEngine } from '../engines/JournalEngine';
 import { StrategyEngine } from '../engines/StrategyEngine';
 import { TrailingStopEngine } from '../engines/TrailingStopEngine';
 import { hasBrokerCredentials } from '../config/env';
-import { BASE_CANDLE } from '../config/constants';
+import { BASE_CANDLE, STRATEGY_INIT } from '../config/constants';
 import { istNowStr, isSessionWindow, istMinutesOfDay, sleep } from '../utils/time';
 import { round2 } from '../utils/num';
 import {
@@ -47,6 +47,7 @@ export class TradingOrchestrator extends EventEmitter {
   private readonly feed: SmartApiFeed;
   private lastStatusEmit = 0;
   private exitInProgress = false;
+  private initInProgress = false;
 
   public constructor() {
     super();
@@ -172,10 +173,21 @@ export class TradingOrchestrator extends EventEmitter {
     this.emitStatus(true);
   }
 
-  /** 09:21 — read the 09:20 1-min candle for ATM CE/PE and arm entries. */
+  /**
+   * 09:21 — read the 09:20 1-min candle for ATM CE/PE and arm entries.
+   *
+   * Retried with backoff: Angel One throttles the candle endpoint around the
+   * open, and a single rejection used to strand the engine in
+   * WAITING_FOR_BASE_CANDLE for the rest of the day. The candle is historical,
+   * so a later attempt still reads the same 09:20 open.
+   */
   public async strategyInitRoutine(): Promise<void> {
     const cfg = this.getConfig();
     if (!cfg.enabled) return;
+    if (this.initInProgress) {
+      this.journal.record('info', 'Orchestrator', 'Strategy init already running — skipping');
+      return;
+    }
     if (!this.market.isBrokerConnected()) {
       this.journal.record(
         'warn',
@@ -185,45 +197,71 @@ export class TradingOrchestrator extends EventEmitter {
       await this.loginRoutine();
       if (!this.market.isBrokerConnected()) return;
     }
+
+    this.initInProgress = true;
     try {
-      this.strategy.beginCandleWait();
-      const atm = await this.market.resolveAtmOptions(cfg);
-      const legs: LegSetup[] = [];
-      for (const [optionType, instrument] of [
-        [OptionType.CE, atm.ce],
-        [OptionType.PE, atm.pe],
-      ] as const) {
-        await new Promise((r) => setTimeout(r, 2000));
-        const candle = await this.market.getBaseCandle(instrument.exch_seg, instrument.token);
-        const entryLevel = round2(candle.open * cfg.entryMultiplier);
-        legs.push({
-          optionType,
-          instrument,
-          candleOpen: candle.open,
-          entryLevel,
-          triggered: false,
-        });
-        this.journal.record(
-          'info',
-          'Orchestrator',
-          `${optionType} ${instrument.symbol}: ${BASE_CANDLE.TIME} open=${candle.open} → entry=${entryLevel} (+${round2(
-            (cfg.entryMultiplier - 1) * 100,
-          )}%)`,
-        );
+      for (let attempt = 1; attempt <= STRATEGY_INIT.MAX_ATTEMPTS; attempt++) {
+        try {
+          await this.armLegs(cfg);
+          return;
+        } catch (err) {
+          const message = (err as Error).message;
+          if (attempt === STRATEGY_INIT.MAX_ATTEMPTS) {
+            this.journal.record(
+              'error',
+              'Orchestrator',
+              `Strategy init FAILED after ${attempt} attempts — no entries armed today: ${message}`,
+            );
+            break;
+          }
+          const delay = STRATEGY_INIT.BACKOFF_MS * attempt;
+          this.journal.record(
+            'warn',
+            'Orchestrator',
+            `Strategy init attempt ${attempt} failed (${message}) — retrying in ${delay / 1000}s`,
+          );
+          await sleep(delay);
+        }
       }
-      this.market.subscribe(
-        'NFO',
-        legs.map((l) => l.instrument.token),
-      );
-      this.strategy.armLegs(legs);
-    } catch (err) {
+    } finally {
+      this.initInProgress = false;
+      this.emitStatus(true);
+    }
+  }
+
+  /** One full arming pass: resolve ATM, read both base candles, arm the legs. */
+  private async armLegs(cfg: StrategyConfig): Promise<void> {
+    this.strategy.beginCandleWait();
+    const atm = await this.market.resolveAtmOptions(cfg);
+    const legs: LegSetup[] = [];
+    for (const [optionType, instrument] of [
+      [OptionType.CE, atm.ce],
+      [OptionType.PE, atm.pe],
+    ] as const) {
+      // Space the candle calls out — Angel One rejects bursts at the open.
+      await sleep(STRATEGY_INIT.LEG_FETCH_GAP_MS);
+      const candle = await this.market.getBaseCandle(instrument.exch_seg, instrument.token);
+      const entryLevel = round2(candle.open * cfg.entryMultiplier);
+      legs.push({
+        optionType,
+        instrument,
+        candleOpen: candle.open,
+        entryLevel,
+        triggered: false,
+      });
       this.journal.record(
-        'error',
+        'info',
         'Orchestrator',
-        `Strategy init failed: ${(err as Error).message}`,
+        `${optionType} ${instrument.symbol}: ${BASE_CANDLE.TIME} open=${candle.open} → entry=${entryLevel} (+${round2(
+          (cfg.entryMultiplier - 1) * 100,
+        )}%)`,
       );
     }
-    this.emitStatus(true);
+    this.market.subscribe(
+      'NFO',
+      legs.map((l) => l.instrument.token),
+    );
+    this.strategy.armLegs(legs);
   }
 
   /** 15:20 — square off everything. */
